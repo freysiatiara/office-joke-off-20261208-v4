@@ -33,23 +33,40 @@ def resolve_output_path():
     return "/output/entry.txt"
 
 
-def main():
-    if not JOKE or not JOKE.strip():
+def _assert_single_sentence_shape(text):
+    # Guardrail bentuk: satu kalimat utuh, tidak kosong, di bawah batas.
+    if not text or not text.strip():
         raise ValueError("joke text is empty")
-    if len(JOKE) > 199:
+    if len(text) > 199:
         raise ValueError("joke text exceeds 199 characters")
-    if JOKE.count(".") != 1 or not JOKE.endswith("."):
+    if text.count(".") != 1 or not text.endswith("."):
         raise ValueError("joke text must be exactly one sentence")
-    path = resolve_output_path()
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(JOKE)
-    os.chmod(path, 0o644)
-    with open(path, "r", encoding="utf-8") as handle:
-        if handle.read() != JOKE:
+
+
+def write_entry(payload, destination):
+    """Write the finished one-sentence joke to ``destination`` atomically
+    in spirit: create parents, write UTF-8 bytes, then re-read to prove
+    the round trip before the caller trusts the file on disk.
+    """
+    # A non-string payload would silently corrupt the byte contract.
+    if not isinstance(payload, str):
+        raise TypeError("entry payload must be a string")
+    # Persist one payload to disk, creating the parent folder on demand.
+    parent = os.path.dirname(destination)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(destination, "w", encoding="utf-8") as handle:
+        handle.write(payload)
+    os.chmod(destination, 0o644)
+    with open(destination, "r", encoding="utf-8") as handle:
+        if handle.read() != payload:
             raise ValueError("written output does not match the joke")
+
+
+def main():
+    _assert_single_sentence_shape(JOKE)
+    path = resolve_output_path()
+    write_entry(JOKE, path)
 
 
 if __name__ == "__main__":
